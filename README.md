@@ -7,6 +7,8 @@
 
 An AI-powered poker assistant and autonomous bot for [PokerNow](https://www.pokernow.club), built on top of [JaimeYeung/PokerNow-AI](https://github.com/JaimeYeung/PokerNow-AI) and heavily extended with a **Hybrid Policy Engine**, **local Ollama & OpenRouter inference**, **System-1 fast reflex decision models**, a **Multi-Bot Controller**, and a **Tri-System Benchmark Suite**.
 
+![PokerNow AI Agent Demo](assets/demo.png)
+
 ---
 
 ## What's New in This Edition
