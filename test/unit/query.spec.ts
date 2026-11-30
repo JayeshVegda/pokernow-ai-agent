@@ -22,8 +22,11 @@ describe('query service test', async () => {
         await db_service.init();
         const player_service = new PlayerService(db_service);
 
-        const openai_service = new OpenAIService(process.env.OPENAI_API_KEY!, "gpt-3.5-turbo", "pro");
-        openai_service.init();
+        const apiKey = process.env.OPENAI_API_KEY || "sk-dummy-key-for-testing";
+        const openai_service = new OpenAIService(apiKey, "gpt-3.5-turbo", "pro");
+        if (process.env.OPENAI_API_KEY) {
+            openai_service.init();
+        }
 
         const log = await log_service.fetchData("", "");
         if (log.code === SUCCESS_RESPONSE) {

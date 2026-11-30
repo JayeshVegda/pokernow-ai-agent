@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "bash start-chrome.sh && npx tsx app/index.ts",
+    "controller": "npx tsx app/controller.ts",
+    "test-controller": "npx tsx app/test-controller.ts",
     "test": "mocha -r dotenv/config --timeout 5000"
   },
   "keywords": [],

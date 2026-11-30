@@ -3,7 +3,13 @@ import { DebugMode } from "../utils/error-handling-utils.ts"
 export interface AIConfig {
     provider: string,
     model_name: string,
-    playstyle: string
+    playstyle: string,
+    decision_model?: {
+        provider?: "auto" | "kev_local" | "laya_local" | "jev_cloud" | string,
+        kev_port?: number,
+        laya_port?: number,
+        model?: string
+    }
 }
 
 export interface BotConfig {

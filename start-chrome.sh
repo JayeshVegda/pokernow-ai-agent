@@ -5,28 +5,43 @@
 # 再运行 npx tsx app/index.ts 即可。
 
 PORT=9222
-CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 PROFILE_DIR="/tmp/pokernow-chrome-profile"
 
-# If the port is already in use, kill the old process and restart Chrome
-# so the user always gets a visible window.
-if lsof -ti tcp:$PORT > /dev/null 2>&1; then
-    echo "⚠️  Port $PORT is already in use. Killing old process and restarting Chrome..."
-    lsof -ti tcp:$PORT | xargs kill -9 2>/dev/null
-    sleep 1
+if [[ "$OSTYPE" == "darwin"* ]]; then
+    CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+elif command -v google-chrome-stable > /dev/null 2>&1; then
+    CHROME="google-chrome-stable"
+elif command -v google-chrome > /dev/null 2>&1; then
+    CHROME="google-chrome"
+elif command -v chromium > /dev/null 2>&1; then
+    CHROME="chromium"
+elif command -v chromium-browser > /dev/null 2>&1; then
+    CHROME="chromium-browser"
+elif command -v brave > /dev/null 2>&1; then
+    CHROME="brave"
+else
+    echo "❌ Error: Google Chrome / Chromium not found on system."
+    exit 1
 fi
 
-echo "🚀 正在启动专用调试 Chrome（端口 $PORT）..."
-echo "   （这是独立于你日常 Chrome 的窗口，不会互相干扰）"
-echo ""
+# If the port is already in use, keep the existing session so the player doesn't lose their table
+if lsof -ti tcp:$PORT > /dev/null 2>&1; then
+    echo "✅ Chrome is already running on port $PORT. Using existing browser window."
+    exit 0
+fi
 
-# 用独立 profile 目录强制启动新实例，避免被合并进已有 Chrome
+echo "🚀 Starting dedicated Chrome for PokerNow (port $PORT)..."
+
+# Launch Chrome with isolated profile and redirect logs so they don't spam the terminal
 "$CHROME" \
     --remote-debugging-port=$PORT \
     --user-data-dir="$PROFILE_DIR" \
+    --start-maximized \
+    --window-size=1920,1080 \
+    --disable-features=Vulkan \
     --no-first-run \
     --no-default-browser-check \
-    "https://www.pokernow.club" &
+    "https://www.pokernow.com" > /tmp/pokernow-chrome.log 2>&1 &
 
 # 等待 Chrome 启动并监听端口
 for i in $(seq 1 10); do

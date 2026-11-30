@@ -18,6 +18,7 @@ export class Table {
 
     private logs_queue: Queue<Array<string>>;
     private player_actions: Array<PlayerAction>;
+    private all_hand_actions: Array<{ street: string; action: PlayerAction }>;
     
     private id_to_action_num: Map<string, number>;
     private id_to_initial_stacks: Map<string, number>;
@@ -43,6 +44,7 @@ export class Table {
 
         this.logs_queue = new Queue();
         this.player_actions = new Array<PlayerAction>;
+        this.all_hand_actions = new Array<{ street: string; action: PlayerAction }>;
         
         this.id_to_action_num = new Map<string, number>();
         this.id_to_initial_stacks = new Map<string, number>();
@@ -115,8 +117,27 @@ export class Table {
     public getPlayerActions(): Array<PlayerAction> {
         return this.player_actions;
     }
-    public updatePlayerActions(player_action: PlayerAction): void {
+    public updatePlayerActions(player_action: PlayerAction, street?: string): void {
         this.player_actions.push(player_action);
+        const currStreet = (street || this.street || "preflop").toLowerCase();
+        this.all_hand_actions.push({ street: currStreet, action: player_action });
+    }
+    public getAllHandActions(): Array<{ street: string; action: PlayerAction }> {
+        return this.all_hand_actions;
+    }
+    public getActionsByStreet(): Record<string, PlayerAction[]> {
+        const result: Record<string, PlayerAction[]> = {
+            preflop: [],
+            flop: [],
+            turn: [],
+            river: []
+        };
+        for (const item of this.all_hand_actions) {
+            const s = item.street || "preflop";
+            if (!result[s]) result[s] = [];
+            result[s].push(item.action);
+        }
+        return result;
     }
     public resetPlayerActions(): void {
         this.player_actions = new Array<PlayerAction>();
@@ -140,26 +161,49 @@ export class Table {
     }
     public async processPlayers() {
         for (const player_id of this.id_to_action_num.keys()) {
-            const player_name = this.getNameFromId(player_id);
-            const player = this.name_to_player.get(player_name);
-            const player_action = this.id_to_action_num.get(player_id);
-            if (player) {
-                const player_stats = player.getPlayerStats();
-                if (player_stats) {
-                    if (player_action == 2) {
-                        player_stats.setVPIPHands(player_stats.getVPIPHands() + 1);
-                        player_stats.setPFRHands(player_stats.getPFRHands() + 1);
-                    } else if (player_action == 1) {
-                        player_stats.setVPIPHands(player_stats.getVPIPHands() + 1);
-                    }
-                    player_stats.setTotalHands(player_stats.getTotalHands() + 1);
-                    player.updatePlayerStats(player_stats);
-                    await this.player_service.update(player_name, player_stats.toJSON());
-                } else {
-                    throw new Error("Player stats is undefined.");
+            try {
+                const player_name = this.getNameFromId(player_id);
+                let player = this.name_to_player.get(player_name);
+                if (!player && this.player_service) {
+                    await this.cachePlayer(player_name, player_id);
+                    player = this.name_to_player.get(player_name);
                 }
-            } else {
-                throw new Error("Player is undefined.");
+                const player_action = this.id_to_action_num.get(player_id);
+                if (player) {
+                    const player_stats = player.getPlayerStats();
+                    if (player_stats) {
+                        if (player_action == 2) {
+                            player_stats.setVPIPHands(player_stats.getVPIPHands() + 1);
+                            player_stats.setPFRHands(player_stats.getPFRHands() + 1);
+                        } else if (player_action == 1) {
+                            player_stats.setVPIPHands(player_stats.getVPIPHands() + 1);
+                        }
+                        player_stats.setTotalHands(player_stats.getTotalHands() + 1);
+                        player.updatePlayerStats(player_stats);
+                        if (this.player_service) {
+                            await this.player_service.update(player_name, player_stats.toJSON());
+                        }
+                    }
+                }
+
+                // Record empirical opportunity in 2026 Empirical Memory Store
+                try {
+                    const { empirical_memory } = await import("../services/analysis/empirical-memory.ts");
+                    if (player_action == 2) {
+                        await empirical_memory.recordOpportunity(player_name, "vpip", true);
+                        await empirical_memory.recordOpportunity(player_name, "pfr", true);
+                    } else if (player_action == 1) {
+                        await empirical_memory.recordOpportunity(player_name, "vpip", true);
+                        await empirical_memory.recordOpportunity(player_name, "pfr", false);
+                    } else if (player_action == 0) {
+                        await empirical_memory.recordOpportunity(player_name, "vpip", false);
+                        await empirical_memory.recordOpportunity(player_name, "pfr", false);
+                    }
+                } catch {
+                    // Non-critical background recording
+                }
+            } catch (err) {
+                // Continue processing remaining players
             }
         }
     }
@@ -256,9 +300,9 @@ export class Table {
     public getSeatNumberFromId(player_id: string): number {
         const seat_number = this.id_to_table_seat.get(player_id);
         if (seat_number !== undefined) {
-            return seat_number
+            return seat_number;
         }
-        throw new Error(`Could not retrieve seat number for player with id: ${player_id}.`)
+        return 1;
     }
     public setIdToTableSeat(map: Map<string, number>): void {
         this.id_to_table_seat = map;
@@ -276,7 +320,7 @@ export class Table {
         if (player_name !== undefined) {
             return player_name;
         }
-        throw new Error(`Could not retrieve name for player with id: ${player_id}.`)
+        return `Player_${player_id.slice(0, 6)}`;
     }
     public setIdToName(map: Map<string, string>): void {
         this.id_to_name = map;
@@ -287,7 +331,7 @@ export class Table {
         if (player_id !== undefined) {
             return player_id;
         }
-        throw new Error(`Could not retrieve id for player with name: ${player_name}.`)
+        return player_name;
     }
     public setNameToId(map: Map<string, string>): void {
         this.name_to_id = map;
@@ -301,7 +345,7 @@ export class Table {
         if (player !== undefined) {
             return player.getPlayerStats();
         }
-        throw new Error(`Could not retrieve player stats for player with name: ${player_name}.`);
+        return new PlayerStats(player_name);
     }
     public async updateCache(): Promise<void> {
         for (const name of this.name_to_id.keys()) {
@@ -323,6 +367,14 @@ export class Table {
                 const player_stats_JSON = JSON.parse(JSON.stringify(player_stats_str));
                 this.name_to_player.set(player_name, new Player(player_id, new PlayerStats(player_name, player_stats_JSON)));
             }
+
+            // Preload 2026 Empirical Opponent Memory into sync cache
+            try {
+                const { empirical_memory } = await import("../services/analysis/empirical-memory.ts");
+                await empirical_memory.getEmpiricalData(player_name);
+            } catch {
+                // Non-critical background preload
+            }
         }
     }
 
@@ -342,6 +394,7 @@ export class Table {
 
         this.logs_queue = new Queue<string[]>();
         this.player_actions = new Array<PlayerAction>();
+        this.all_hand_actions = new Array<{ street: string; action: PlayerAction }>();
 
         this.id_to_action_num = new Map<string, number>();
         this.id_to_position = new Map<string, string>();

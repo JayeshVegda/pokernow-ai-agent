@@ -37,15 +37,21 @@ function init(): string {
 }
 
 const bot_manager = async function() {
-    const game_id = init();
+    dotenv.config();
+
+    if (bot_config.assistant_mode) {
+        console.log("=================================================");
+        console.log(" AI Assistant Mode");
+        console.log(" Suggestion overlay will appear in the top-right");
+        console.log(" of the table on your turn.");
+        console.log("=================================================\n");
+    }
 
     const use_existing = webdriver_config.use_existing_browser ?? false;
     const debugging_port = webdriver_config.debugging_port ?? 9222;
 
     if (use_existing) {
-        console.log(`\n[Connecting to existing Chrome on port ${debugging_port}]`);
-        console.log(`  If Chrome is not running yet, start it first with:`);
-        console.log(`  ./start-chrome.sh\n`);
+        console.log(`[Connecting to existing Chrome on port ${debugging_port}]`);
     } else {
         if (bot_config.assistant_mode) {
             console.log("\nOpening browser — please sit down manually in the browser window.\n");
@@ -61,13 +67,39 @@ const bot_manager = async function() {
     );
     await puppeteer_service.init();
 
+    // 1. Auto-detect active game tab in existing Chrome if available
+    let game_id = "";
+    if (use_existing) {
+        const found = await puppeteer_service.findGameTab();
+        if (found) {
+            game_id = found.game_id;
+            console.log(`🎯 Auto-detected active PokerNow game: ${game_id}`);
+        }
+    }
+
+    // 2. If no game tab was found, prompt the user
+    if (!game_id) {
+        const input = io("Enter the PokerNow game ID or URL (or press Enter once table is open in Chrome): ");
+        game_id = (input || "").trim().replace(/^.*\/games\//, '').replace(/\?.*$/, '').replace(/#.*$/, '');
+
+        if (!game_id && use_existing) {
+            const found = await puppeteer_service.findGameTab();
+            if (found) {
+                game_id = found.game_id;
+                console.log(`🎯 Auto-detected active PokerNow game: ${game_id}`);
+            }
+        }
+    }
+
     const db_service = new DBService("./app/pokernow-gpt.db");
     await db_service.init();
+    await db_service.createTables();
 
     const player_service = new PlayerService(db_service);
 
     const log_service = new LogService(game_id);
     await log_service.init();
+    log_service.setPage(puppeteer_service.getPage());
 
     const ai_service_factory = new AIServiceFactory();
     ai_service_factory.printSupportedModels();

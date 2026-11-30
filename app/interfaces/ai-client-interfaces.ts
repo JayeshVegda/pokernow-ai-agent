@@ -37,10 +37,13 @@ export abstract class AIService {
     }
 }
 
+import { PolicyDistribution } from "../services/analysis/policy-types.ts";
+
 export interface BotAction {
     action_str: string,
     bet_size_in_BBs: number,
-    reason?: string
+    reason?: string,
+    policy?: PolicyDistribution
 }
 
 export const defaultCheckAction = {

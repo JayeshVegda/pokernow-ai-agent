@@ -11,5 +11,6 @@ export interface Log {
 export interface ProcessedLogs {
     valid_msgs: Array<Array<string>>,
     last_created: string,
-    first_fetch: boolean
+    first_fetch: boolean,
+    raw_logs?: Array<Log>
 }

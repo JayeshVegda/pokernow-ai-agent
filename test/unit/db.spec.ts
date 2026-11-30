@@ -7,7 +7,7 @@ import { PlayerService } from "../../app/services/player-service.ts";
 
 const player_name = "chan-abcd";
 const player_JSON = {
-    "name": "player_name",
+    "name": player_name,
     "total_hands": 10,
     "walks": 2,
     "vpip_hands": 5,
@@ -18,6 +18,7 @@ describe('cachePlayer tests', async() => {
     it("should properly cache player when player does not exist in db", async() => {
         const db_service = new DBService("./test/unit/pokernow-gpt-test.db");
         await db_service.init();
+        await db_service.createTables();
         const player_service = new PlayerService(db_service);
 
         const table = new Table(player_service);
@@ -39,6 +40,7 @@ describe('cachePlayer tests', async() => {
     it("should properly cache player when player already exists in db", async() => {
         const db_service = new DBService("./test/unit/pokernow-gpt-test.db");
         await db_service.init();
+        await db_service.createTables();
         const player_service = new PlayerService(db_service);
 
         const table = new Table(player_service);

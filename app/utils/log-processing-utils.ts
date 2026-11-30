@@ -51,7 +51,7 @@ export async function postProcessLogs(logs_queue: Queue<Array<string>>, game: Ga
                     table.decrementPlayersInPot();
                 }
                 let player_action = new PlayerAction(player_id, action, convertToBBs(Number(bet_size), game.getBigBlind()));
-                table.updatePlayerActions(player_action);
+                table.updatePlayerActions(player_action, table.getStreet() || "preflop");
             } else {
                 const street = log[0];
                 const runout = log[1];
@@ -62,7 +62,7 @@ export async function postProcessLogs(logs_queue: Queue<Array<string>>, game: Ga
     }
 }
 
-export async function postProcessLogsAfterHand(logs: Array<Array<string>>, game: Game) {
+export async function postProcessLogsAfterHand(logs: Array<Array<string>>, game: Game, rawLogs?: Array<any>) {
     const table = game.getTable();
     // 0 means they didn't put in money, 1 means they put in money but didn't raise (CALL)
     // 2 means they put in money through a raise. 1 -> vpip, 2 -> vpip & pfr
@@ -90,6 +90,46 @@ export async function postProcessLogsAfterHand(logs: Array<Array<string>>, game:
         player_ids_arr.forEach(player_id => {
             const player_stats = table.getPlayerStatsFromName(table.getNameFromId(player_id));
             player_stats.incrementWalks();
-        })
+        });
+    }
+
+    // 2026 Empirical Opponent Memory & Showdowns
+    if (rawLogs && Array.isArray(rawLogs)) {
+        try {
+            const { empirical_memory } = await import("../services/analysis/empirical-memory.ts");
+            const { opponent_memory } = await import("../services/analysis/opponent-memory.ts");
+            const board = table.getRunout() || "";
+            for (const item of rawLogs) {
+                const msg = item.msg || "";
+                // e.g. "player \"Bob @ abc\" shows a [Kh, Qd]."
+                // e.g. "Bob collected 45 from pot with a Flush, Ace high."
+                const showMatch = msg.match(/player "([^"]+)" shows a \[([^\]]+)\]/i);
+                if (showMatch) {
+                    const fullName = showMatch[1].split("@")[0].trim();
+                    const holeCards = showMatch[2].trim();
+                    
+                    // 1. Record in empirical memory (raw counts and observations)
+                    await empirical_memory.recordShowdown(fullName, {
+                        hole_cards: holeCards,
+                        board_cards: board,
+                        action_line: "showdown",
+                        hand_category: "Revealed Cards",
+                        won_amount: 0
+                    });
+
+                    // 2. Record in legacy qualitative opponent memory
+                    await opponent_memory.recordShowdown({
+                        player_name: fullName,
+                        hole_cards: holeCards,
+                        board_cards: board,
+                        action_line: "showdown",
+                        hand_category: "Revealed Cards",
+                        won_amount: 0
+                    });
+                }
+            }
+        } catch (err: any) {
+            // Non-critical background logging
+        }
     }
 }
